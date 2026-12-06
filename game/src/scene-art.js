@@ -47,9 +47,12 @@ export function drawPaintedScene(ctx, state) {
   }
   ctx.restore();
 
-  // Brief warm ignition flash when Fresnel beacon lights up
+  // Brief warm golden ignition flash (victory) or crimson impact flash (reef crash!)
   if (state.flashAlpha > 0.01) {
-    ctx.fillStyle = `rgba(255, 236, 174, ${state.flashAlpha * 0.52})`;
+    const isCrash = Boolean(state.ending && !state.ending.victory);
+    ctx.fillStyle = isCrash
+      ? `rgba(255, 86, 52, ${state.flashAlpha * 0.52})`
+      : `rgba(255, 236, 174, ${state.flashAlpha * 0.52})`;
     ctx.fillRect(0, 56, 1280, 516);
   }
 
@@ -275,11 +278,11 @@ function drawOceanAndReef(ctx, state, horizonY, bottomY) {
     ctx.stroke();
   }
 
-  // Jagged Karang Point Outer Reef rocks with crashing foam (right-center water)
+  // Jagged Karang Point Outer Reef rocks with crashing foam (clearly visible between Radio Shed & Lighthouse!)
   const reefPoints = [
-    { x: 758, y: 374, w: 38, h: 19 },
-    { x: 804, y: 368, w: 52, h: 26 },
-    { x: 856, y: 377, w: 42, h: 20 },
+    { x: 842, y: 372, w: 38, h: 19 },
+    { x: 884, y: 367, w: 54, h: 27 },
+    { x: 932, y: 375, w: 42, h: 21 },
   ];
   for (let i = 0; i < reefPoints.length; i++) {
     const r = reefPoints[i];
@@ -308,29 +311,37 @@ export function drawCargoShipOnHorizon(ctx, state, interiorView) {
   const t = state.time;
   const distNorm = Math.max(0, Math.min(1, state.shipVisualDistance / 900));
   const turn = Math.max(0, Math.min(1, state.shipTurnProgress));
+  const crashed = Boolean(state.ending && !state.ending.victory);
+  const crashP = crashed ? Math.max(0, Math.min(1, state.impactProgress)) : 0;
 
-  // Position and scale: smoothly approaches reef as distance drops; veers safely left/open-sea when beacon is lit
+  // Position and scale: smoothly approaches Karang Reef in open right-center water (never hidden behind Radio Shed!);
+  // when beacon is lit, veers safely outward; when crashed, slams visibly onto the jagged reef rocks!
   let sx;
   let sy;
   let scale;
 
   if (interiorView) {
     // Framed prominently inside the Lantern Room Storm Window (right side of gallery)
-    sx = 980 - (1 - distNorm) * 40 + turn * 68;
-    sy = 324 + (1 - distNorm) * 26 - turn * 20;
+    sx = 980 - (1 - distNorm) * 40 + turn * 68 - crashP * 24;
+    sy = 324 + (1 - distNorm) * 26 - turn * 20 + crashP * 10;
     scale = (0.72 + (1 - distNorm) * 0.56) * (1 - turn * 0.22);
   } else {
-    // Outer cliff view: approaches Karang Reef from center-sea toward right reef;
-    // when beacon is lit, veers safely outward in open right-center water (clear of left receipt panel!)
-    sx = 478 + (1 - distNorm) * 238 - turn * 18;
-    sy = 334 + (1 - distNorm) * 32 - turn * 20;
+    // Approaches from open left-center sea (478) straight into visible outer reef rocks (865) beside Lighthouse
+    sx = 478 + (1 - distNorm) * 386 - turn * 18;
+    sy = 334 + (1 - distNorm) * 35 - turn * 20 + crashP * 6;
     scale = (0.48 + (1 - distNorm) * 0.44) * (1 - turn * 0.12);
   }
 
-  // Smooth realistic wave pitch + turn roll that peaks mid-turn and settles cleanly back to 0°!
+  // Smooth realistic wave pitch + turn roll returning cleanly to 0°; OR dramatic listing tilt when wrecked on reef!
   const gentleWavePitch = Math.sin(t * 2.2) * 0.014;
   const turnRoll = Math.sin(turn * Math.PI) * 0.045;
-  const tilt = gentleWavePitch - turnRoll;
+  const wreckList = crashed ? -(0.14 + 0.14 * Math.sin(Math.min(1, crashP * 1.4) * (Math.PI / 2))) + Math.sin(t * 5.2) * 0.018 : 0;
+  const tilt = gentleWavePitch - turnRoll + wreckList;
+
+  // Dramatic red SOS distress flare arcing high into the storm sky when crashed!
+  if (crashed) {
+    drawDistressFlareAndSkyGlow(ctx, sx, sy, crashP, t);
+  }
 
   ctx.save();
   ctx.translate(sx, sy);
@@ -461,6 +472,112 @@ export function drawCargoShipOnHorizon(ctx, state, interiorView) {
   ctx.fillText('SS MERDEKA', 0, -9);
   ctx.restore();
 
+  // Dramatic reef crash effects on bow: massive wave plume, roaring fire, embers & billowing black smoke!
+  if (crashed) {
+    // Explosive white sea-spray wall erupting at bow impact
+    const sprayAmp = 1 + 0.22 * Math.sin(t * 9.5);
+    for (let s = 0; s < 7; s++) {
+      const angle = -Math.PI * 0.85 + s * 0.24;
+      const dist = (18 + (s % 3) * 14) * sprayAmp;
+      ctx.fillStyle = `rgba(226, 244, 255, ${0.72 - (s % 3) * 0.14})`;
+      ctx.beginPath();
+      ctx.arc(62 + Math.cos(angle) * dist, -4 + Math.sin(angle) * dist * 1.15, 9 + (s % 3) * 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Thick billowing black oil smoke column rising from bow & deck
+    for (let k = 0; k < 8; k++) {
+      const p = (t * 0.55 + k * 0.125) % 1;
+      ctx.fillStyle = `rgba(20, 22, 28, ${(1 - p) * 0.72})`;
+      ctx.beginPath();
+      ctx.arc(40 - p * 46, -24 - p * 98, 10 + p * 26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Roaring orange-gold fire glow & flickering tongues on the breached bow
+    const fireFlicker = Math.sin(t * 19) * 6;
+    const fireGlow = ctx.createRadialGradient(48, -22, 4, 48, -22, 58 + fireFlicker * 0.6);
+    fireGlow.addColorStop(0, 'rgba(255, 246, 180, 0.96)');
+    fireGlow.addColorStop(0.35, 'rgba(255, 134, 42, 0.82)');
+    fireGlow.addColorStop(0.75, 'rgba(210, 44, 24, 0.35)');
+    fireGlow.addColorStop(1, 'rgba(210, 44, 24, 0)');
+    ctx.fillStyle = fireGlow;
+    ctx.beginPath();
+    ctx.arc(48, -22, 58 + fireFlicker * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jagged flame tongues
+    ctx.fillStyle = '#ff6d24';
+    ctx.beginPath();
+    ctx.moveTo(28, -18);
+    ctx.quadraticCurveTo(38, -56 - fireFlicker, 50, -24);
+    ctx.quadraticCurveTo(60, -64 + fireFlicker, 68, -18);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffe580';
+    ctx.beginPath();
+    ctx.moveTo(36, -18);
+    ctx.quadraticCurveTo(47, -44 - fireFlicker * 0.6, 58, -18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Flying red-hot sparks & embers bursting upward
+    for (let e = 0; e < 12; e++) {
+      const ep = (t * 1.15 + e * 0.19) % 1;
+      const ex = 48 + Math.sin(e * 3.7) * (24 + ep * 52);
+      const ey = -22 - ep * 88 + ep * ep * 22;
+      ctx.fillStyle = `rgba(255, 212, 110, ${(1 - ep) * 0.95})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 2.2 * (1 - ep * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawDistressFlareAndSkyGlow(ctx, sx, sy, crashP, t) {
+  ctx.save();
+  // Parabolic arc of bright red SOS marine parachute flare launched from SS Merdeka
+  const arc = Math.min(1, crashP * 1.15);
+  const fx = sx - 24 - arc * 56;
+  const fy = sy - 42 - Math.sin(arc * Math.PI * 0.58) * 165 + Math.sin(t * 2.4) * 4;
+
+  // Smoke trail behind flare
+  ctx.strokeStyle = 'rgba(218, 178, 172, 0.32)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(sx - 24, sy - 42);
+  ctx.quadraticCurveTo(sx - 44, sy - 138, fx, fy);
+  ctx.stroke();
+
+  // Crimson sky & water glow cast by the hanging distress flare
+  const pulse = 0.88 + 0.12 * Math.sin(t * 14);
+  const skyFlare = ctx.createRadialGradient(fx, fy, 4, fx, fy, 148 * pulse);
+  skyFlare.addColorStop(0, 'rgba(255, 238, 224, 0.98)');
+  skyFlare.addColorStop(0.18, 'rgba(255, 78, 56, 0.85)');
+  skyFlare.addColorStop(0.55, 'rgba(214, 38, 32, 0.28)');
+  skyFlare.addColorStop(1, 'rgba(214, 38, 32, 0)');
+  ctx.fillStyle = skyFlare;
+  ctx.beginPath();
+  ctx.arc(fx, fy, 148 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Red flare reflection shimmering on dark ocean below
+  const waterGlow = ctx.createRadialGradient(fx, sy + 10, 6, fx, sy + 10, 96);
+  waterGlow.addColorStop(0, 'rgba(255, 86, 62, 0.42)');
+  waterGlow.addColorStop(1, 'rgba(255, 86, 62, 0)');
+  ctx.fillStyle = waterGlow;
+  ctx.beginPath();
+  ctx.ellipse(fx, sy + 10, 96, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp bright flare core
+  ctx.fillStyle = '#fff8ee';
+  ctx.beginPath();
+  ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 

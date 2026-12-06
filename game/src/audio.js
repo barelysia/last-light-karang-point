@@ -322,6 +322,63 @@ export class CoastalAudio {
     });
   }
 
+  playReefCrash() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Deep hull impact sub-boom
+    const boom = this.ctx.createOscillator();
+    const boomGain = this.ctx.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(110, now);
+    boom.frequency.exponentialRampToValueAtTime(28, now + 0.72);
+    boomGain.gain.setValueAtTime(0.36, now);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+    boom.connect(boomGain);
+    boomGain.connect(this.master);
+    boom.start(now);
+    boom.stop(now + 0.8);
+
+    // 2. Grinding steel hull & crashing wave spray burst
+    const len = Math.floor(this.ctx.sampleRate * 1.15);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.exp(-i / (len * 0.42));
+      ch[i] = (Math.random() * 2 - 1) * env;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(920, now);
+    bp.frequency.exponentialRampToValueAtTime(260, now + 1.05);
+    bp.Q.value = 1.4;
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.32, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(this.master);
+    noise.start(now);
+
+    // 3. Distress flare whoosh + metallic groan
+    const flare = this.ctx.createOscillator();
+    const fGain = this.ctx.createGain();
+    flare.type = 'triangle';
+    flare.frequency.setValueAtTime(320, now + 0.25);
+    flare.frequency.exponentialRampToValueAtTime(1180, now + 0.75);
+    fGain.gain.setValueAtTime(0.001, now + 0.25);
+    fGain.gain.linearRampToValueAtTime(0.11, now + 0.34);
+    fGain.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
+    flare.connect(fGain);
+    fGain.connect(this.master);
+    flare.start(now + 0.25);
+    flare.stop(now + 0.85);
+
+    this.playFailureChord();
+  }
+
   playFailureChord() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;

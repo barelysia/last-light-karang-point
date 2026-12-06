@@ -11,6 +11,8 @@ export function createInitialGameState() {
     shipDistance: 900,
     shipVisualDistance: 900,
     shipTurnProgress: 0,
+    impactProgress: 0,
+    impactShake: 0,
     score: 0,
 
     readLogbook: false,
@@ -104,13 +106,16 @@ export function advanceStormTime(state, baseMeters, minutesSpent, audio) {
     state.ending = computeEndingReport(state, false);
     state.score = state.ending.totalScore;
     state.radioModalOpen = false;
+    state.impactProgress = 0.01;
+    state.impactShake = 1.0;
+    state.flashAlpha = 0.78;
     state.dialogue = {
       speaker: 'HARBOUR RADIO · CH.16',
       accent: '#e85d5d',
       memoryTag: 'MAYDAY — REEF IMPACT',
-      text: 'Metal grinds against Karang Reef in the dark. The beacon stayed cold too long — hit Play Again to run a sharper watch.',
+      text: 'Steel tears against Karang Reef! A red distress flare arcs into the squall as smoke pours from SS Merdeka — hit Play Again to run a sharper watch.',
     };
-    if (audio) audio.playFailureChord();
+    if (audio) audio.playReefCrash();
   }
 }
 

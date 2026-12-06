@@ -337,6 +337,12 @@ class LastLightEngine {
       st.beaconGlow = Math.min(1, st.beaconGlow + dt * 1.4);
     }
 
+    // Dramatic reef impact crash progression & decaying camera shake
+    if (st.ending && !st.ending.victory) {
+      st.impactProgress = Math.min(1, st.impactProgress + dt * 0.55);
+      st.impactShake = Math.max(0, st.impactShake - dt * 0.92);
+    }
+
     if (st.flashAlpha > 0) {
       st.flashAlpha = Math.max(0, st.flashAlpha - dt * 1.4);
     }
@@ -385,8 +391,16 @@ class LastLightEngine {
     const st = this.state;
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
-    // 1. Rich painterly Canvas 2D world
+    // 1. Rich painterly Canvas 2D world (with violent impact camera shake on reef crash!)
+    ctx.save();
+    if (st.impactShake > 0.01) {
+      const mag = st.impactShake * st.impactShake * 15;
+      const sx = Math.sin(st.time * 68) * mag;
+      const sy = Math.cos(st.time * 54) * mag * 0.7;
+      ctx.translate(sx, sy);
+    }
     drawPaintedScene(ctx, st);
+    ctx.restore();
 
     // 2. Clean diegetic hotspot beacons & keyboard focus rings
     const hoveredHotspot = !st.ending && !st.radioModalOpen

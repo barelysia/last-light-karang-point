@@ -36,7 +36,7 @@ export function computeEndingReport(state, victory) {
       victory: false,
       grade: 'F',
       title: 'DARKNESS ON THE REEF',
-      subtitle: 'SS Merdeka struck Karang Point Reef before the Fresnel beacon lit.',
+      subtitle: 'SS Merdeka ran aground on Karang Reef.',
       rows: [
         { label: 'Beacon Relit', value: '+0' },
         { label: 'Ship Clearance Margin', value: '0 m' },
@@ -150,11 +150,11 @@ export function drawEndingReceiptPanel(ctx, state, pointer) {
 
   ctx.font = 'bold 15px Georgia, serif';
   ctx.fillStyle = '#fff6e0';
-  ctx.fillText(ending.title, px + 94, py + 56);
+  ctx.fillText(ending.title, px + 94, py + 56, pw - 114);
 
   ctx.font = '12px "Trebuchet MS", sans-serif';
   ctx.fillStyle = '#c4d2e4';
-  ctx.fillText(ending.subtitle, px + 94, py + 76);
+  ctx.fillText(ending.subtitle, px + 94, py + 76, pw - 114);
 
   // Score receipt breakdown
   let ry = py + 118;
