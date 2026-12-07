@@ -221,42 +221,63 @@ export function paintOceanAndReef(ctx, state, horizonY, bottomY) {
     ctx.stroke();
   }
 
-  // Jagged basalt Karang Outer Reef teeth (open water between Radio Shed & Lighthouse)
+  // Jagged basalt Karang Outer Reef teeth (high-contrast volcanic dark stone + warm rim + crashing surf!)
   const reefs = [
-    { x: 842, y: 372, w: 42, h: 22 },
-    { x: 886, y: 366, w: 58, h: 30 },
-    { x: 936, y: 375, w: 46, h: 23 },
+    { x: 838, y: 374, w: 48, h: 28 },
+    { x: 886, y: 368, w: 66, h: 38 },
+    { x: 940, y: 376, w: 50, h: 29 },
   ];
   for (let i = 0; i < reefs.length; i++) {
     const r = reefs[i];
-    paintBasaltSpire(ctx, r.x, r.y + 9, r.w, r.h);
-    const pulse = 0.65 + 0.35 * Math.sin(t * 3.8 + i * 1.6);
-    ctx.fillStyle = `rgba(232, 246, 255, ${0.52 * pulse})`;
+    const pulse = 0.7 + 0.3 * Math.sin(t * 3.8 + i * 1.6);
+    // Bright white crashing surf halo behind & around reef base so rock silhouettes pop off the water
+    ctx.fillStyle = `rgba(235, 246, 255, ${0.46 * pulse})`;
     ctx.beginPath();
-    ctx.ellipse(r.x, r.y + 8, r.w * 0.8 * pulse, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(r.x, r.y + 8, r.w * 0.92 * pulse, 7.5, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    paintBasaltSpire(ctx, r.x, r.y + 9, r.w, r.h);
+
+    ctx.strokeStyle = `rgba(244, 250, 255, ${0.78 * pulse})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(r.x - r.w * 0.65, r.y + 9);
+    ctx.quadraticCurveTo(r.x, r.y + 14, r.x + r.w * 0.65, r.y + 8);
+    ctx.stroke();
   }
 }
 
 export function paintBasaltSpire(ctx, x, baseY, w, h) {
   ctx.save();
-  ctx.fillStyle = '#182230';
+  // Deep charcoal-obsidian volcanic rock silhouette
+  ctx.fillStyle = '#121216';
+  ctx.strokeStyle = '#3a3432';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.moveTo(x - w * 0.52, baseY);
-  ctx.lineTo(x - w * 0.28, baseY - h);
-  ctx.lineTo(x - w * 0.04, baseY - h * 0.72);
-  ctx.lineTo(x + w * 0.16, baseY - h * 0.88);
-  ctx.lineTo(x + w * 0.52, baseY);
+  ctx.moveTo(x - w * 0.54, baseY);
+  ctx.lineTo(x - w * 0.30, baseY - h);
+  ctx.lineTo(x - w * 0.04, baseY - h * 0.70);
+  ctx.lineTo(x + w * 0.18, baseY - h * 0.88);
+  ctx.lineTo(x + w * 0.54, baseY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Warm wet-slate sunset/copper lit face on left ridges so it separates starkly from cool blue ocean!
+  ctx.fillStyle = '#6f625a';
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.50, baseY - 1);
+  ctx.lineTo(x - w * 0.30, baseY - h + 1);
+  ctx.lineTo(x - w * 0.08, baseY - h * 0.62);
+  ctx.lineTo(x - w * 0.16, baseY - 1);
   ctx.closePath();
   ctx.fill();
 
-  // Lit western basalt facet catching sunset/moonlight
-  ctx.fillStyle = 'rgba(136, 162, 190, 0.32)';
+  ctx.fillStyle = 'rgba(224, 186, 152, 0.48)';
   ctx.beginPath();
-  ctx.moveTo(x - w * 0.48, baseY);
-  ctx.lineTo(x - w * 0.28, baseY - h);
-  ctx.lineTo(x - w * 0.08, baseY - h * 0.62);
-  ctx.lineTo(x - w * 0.14, baseY);
+  ctx.moveTo(x - w * 0.30, baseY - h + 1);
+  ctx.lineTo(x - w * 0.22, baseY - h * 0.82);
+  ctx.lineTo(x - w * 0.36, baseY - h * 0.42);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
@@ -516,33 +537,36 @@ export function paintMonsoonRain(ctx, t, storm, topY, bottomY, onGlass) {
   ctx.rect(0, topY, 1280, bottomY - topY);
   ctx.clip();
 
-  // Back fine mist rain layer + front bold diagonal squall streaks
-  const count = Math.floor((onGlass ? 56 : 112) + storm * 84);
+  // Rain streaks & motion vectors strictly aligned to wind direction (gentle natural rightward squall!)
+  const count = Math.floor((onGlass ? 54 : 104) + storm * 76);
+  const spanY = bottomY - topY + 48;
   for (let i = 0; i < count; i++) {
     const near = i % 3 === 0;
     const seed = (i * 197.37) % 1;
-    const speed = onGlass ? 150 + (i % 5) * 32 : (near ? 620 : 440) + (i % 7) * 55;
-    const rx = ((i * 53.7 + t * (onGlass ? 16 : near ? 220 : 145)) % 1360) - 40;
-    const ry = topY + ((seed * 600 + t * speed) % (bottomY - topY + 40)) - 20;
-    const len = onGlass ? 14 + (i % 4) * 5 : (near ? 22 : 14) + storm * 12;
-    const slant = onGlass ? 2.5 : -(near ? 10 : 6) - storm * 6;
+    const vy = onGlass ? 140 + (i % 5) * 28 : (near ? 580 : 420) + (i % 7) * 48;
+    const windRatio = onGlass ? 0.08 : (near ? 0.16 : 0.12) + storm * 0.07;
+    const vx = vy * windRatio;
+
+    const len = onGlass ? 13 + (i % 4) * 4 : (near ? 20 : 13) + storm * 9;
+    const slantX = len * windRatio;
+    const rx = ((i * 59.3 + t * vx) % 1360) - 40;
+    const ry = topY + ((seed * spanY + t * vy) % spanY) - 24;
 
     ctx.strokeStyle = onGlass
-      ? 'rgba(208, 232, 250, 0.26)'
+      ? 'rgba(208, 232, 250, 0.24)'
       : near
-        ? 'rgba(202, 224, 246, 0.34)'
-        : 'rgba(164, 192, 222, 0.18)';
-    ctx.lineWidth = onGlass ? 1.5 : near ? 1.35 : 0.9;
+        ? 'rgba(202, 224, 246, 0.30)'
+        : 'rgba(164, 192, 222, 0.16)';
+    ctx.lineWidth = onGlass ? 1.4 : near ? 1.25 : 0.85;
     ctx.beginPath();
     ctx.moveTo(rx, ry);
-    ctx.lineTo(rx + slant, ry + len);
+    ctx.lineTo(rx + slantX, ry + len);
     ctx.stroke();
 
-    // Wet ground splash ticks on stone path / dock
-    if (!onGlass && near && ry > 465 && ry < 562 && i % 6 === 0) {
+    if (!onGlass && near && ry > 468 && ry < 562 && i % 6 === 0) {
       ctx.strokeStyle = 'rgba(206, 226, 246, 0.25)';
       ctx.beginPath();
-      ctx.ellipse(rx, ry + len, 4.5, 1.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(rx + slantX, ry + len, 4.5, 1.5, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
