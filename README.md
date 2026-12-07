@@ -10,8 +10,8 @@ An original offline coastal point-and-click adventure built for the [make.fun Be
 
 A monsoon squall sweeps over Karang Point as the cargo freighter **SS Merdeka** closes on the outer reef. The lighthouse's Fresnel lamp has gone dark with a charred wick and dry reservoir. You play as **Keeper Bram** — every meaningful action spends precious storm minutes and brings the ship closer to the rocks.
 
-- **Three hand-painted locations:** Explore **Karang Point Cliff & Dock**, step inside the mahogany-and-brass **Harbour Radio & Chart Room**, and climb to the **Lantern Room Gallery** overlooking the storm-tossed freighter.
-- **5-step story-driven puzzles:** Follow clues in the Keeper's Logbook and from retired keeper **Pak Darma**, recover the wax-sealed spare wick from the old rowboat, fill your oil can at the fuel drum, study the Reef Tide Chart to tune the vacuum-tube VHF Ch. 16 radio (`156.8 MHz / 245° WSW`) for a decisive order (**Slow to Half-Ahead** vs **Hold Course**), and relight the Fresnel beacon before impact.
+- **Four hand-painted locations:** Explore **Karang Point Cliff & Dock**, step inside the mahogany **Harbour Radio & Chart Room**, descend into **The Flooded Tide Cellar**, and climb to the **Lantern Room Gallery** overlooking SS Merdeka.
+- **6-step story-driven puzzles & 5 items:** Follow clues in the Keeper's Logbook and from **Pak Darma**, recover the waxed spare wick, fill your oil can, calibrate VHF Ch. 16 (`156.8 MHz / 245° WSW`), restore 45 PSI in the Flooded Tide Cellar (`VALVE WHEEL` + `COPPER FUSE`), and relight the Fresnel beacon.
 - **Memory-driven NPC & hand-painted portraits:** Pak Darma explicitly remembers what you inspected, whether you wasted a match, and which heading order you sent — shown with custom close-up portraits and memory tags in the dialogue box.
 - **Full mouse + keyboard feel & procedural coastal audio:** Instant walk-cancel movement, custom contextual maritime verb cursor, keyboard focus navigation (`Tab`, `Enter`/`Space`, `1-3`, `Escape`, `M`), and a 100% offline WebAudio coastal synth.
 
