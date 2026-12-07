@@ -1,6 +1,6 @@
-// Story-driven puzzle state machine, storm clock, ship distance, and Harbour Radio decision
+// 5-step story puzzle state machine, 3 rooms, Tide Chart + VHF calibration, and storm tension
 
-import { createNpcMemory, getHotspotInspectLine, getPakDarmaDialogue } from './dialogue-memory.js';
+import { createNpcMemory, getHotspotInspectLine, getPakDarmaDialogue, getPakDarmaEpilogue } from './dialogue-memory.js';
 import { computeEndingReport } from './endings.js';
 
 export function createInitialGameState() {
@@ -14,103 +14,78 @@ export function createInitialGameState() {
     impactProgress: 0,
     impactShake: 0,
     score: 0,
-
     readLogbook: false,
     hasWick: false,
     oilFilled: false,
+    chartStudied: false,
+    radioTuned: false,
     wickInstalled: false,
     oilPoured: false,
     beaconLit: false,
-
     matchesLeft: 3,
     wastedMatches: 0,
-
     radioAlert: false,
     radioModalOpen: false,
-    radioChoice: null, // 'slow' | 'hold' | null
-
-    selectedItem: null, // 'oil_can' | 'matches' | 'spare_wick' | null
+    radioChoice: null,
+    selectedItem: null,
     ending: null,
-
     npcMemory: createNpcMemory(),
     dialogue: {
       speaker: 'PAK DARMA',
       accent: '#f0b85b',
       memoryTag: 'WATCH HANDOFF · 21:00',
-      text: 'Bram! My knee gave out on the wet steps and the Fresnel wick burnt dry. Check my Logbook, fill your oil can, and bring Karang Point back to life!',
+      text: 'Bram! My knee buckled on the wet steps and the Fresnel wick burnt dry. Check my Logbook, fill your oil can, and hail SS Merdeka from the Radio Room!',
     },
-
     actionToast: null,
     flashAlpha: 0,
     beaconGlow: 0,
-    player: {
-      x: 684,
-      y: 492,
-      targetX: 684,
-      targetY: 492,
-      facing: 1,
-      walking: false,
-      walkCycle: 0,
-      stepTimer: 0,
-      pendingAction: null,
-    },
+    player: { x: 684, y: 492, targetX: 684, targetY: 492, facing: 1, walking: false, walkCycle: 0, stepTimer: 0, pendingAction: null },
   };
 }
 
-export function getCompletedTasksCount(state) {
-  let count = 0;
-  if (state.readLogbook) count += 1;
-  if (state.hasWick || state.wickInstalled) count += 1;
-  if (state.oilFilled || state.oilPoured) count += 1;
-  if (state.beaconLit) count += 1;
-  return count;
+export function getCompletedTasksCount(s) {
+  return (s.readLogbook ? 1 : 0) + (s.hasWick || s.wickInstalled ? 1 : 0) + (s.oilFilled || s.oilPoured ? 1 : 0) + (s.radioChoice ? 1 : 0) + (s.beaconLit ? 1 : 0);
 }
 
-export function getStormClockText(state) {
-  const totalMin = state.stormMinutes;
-  const hour = 21 + Math.floor(totalMin / 60);
-  const minute = totalMin % 60;
-  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+export function getStormClockText(s) {
+  return `${String(21 + Math.floor(s.stormMinutes / 60)).padStart(2, '0')}:${String(s.stormMinutes % 60).padStart(2, '0')}`;
 }
 
-export function getStormIntensity(state) {
-  if (state.beaconLit) return 0.48;
-  const distFactor = 1 - Math.max(0, Math.min(900, state.shipDistance)) / 900;
-  return Math.max(0.22, Math.min(1, 0.24 + distFactor * 0.76));
+export function getStormIntensity(s) {
+  if (s.beaconLit) return 0.48;
+  return Math.max(0.22, Math.min(1, 0.24 + (1 - Math.max(0, Math.min(900, s.shipDistance)) / 900) * 0.76));
 }
 
-export function advanceStormTime(state, baseMeters, minutesSpent, audio) {
-  if (state.ending) return;
-  let multiplier = 1;
-  if (state.radioChoice === 'slow') multiplier = 0.5;
-  if (state.radioChoice === 'hold') multiplier = 1.1;
+function warpPlayer(s, scene, x, y, facing) {
+  s.scene = scene;
+  s.player.x = s.player.targetX = x;
+  s.player.y = s.player.targetY = y;
+  s.player.facing = facing;
+  s.player.walking = false;
+}
 
-  const deltaMeters = Math.round(baseMeters * multiplier);
-  state.shipDistance = Math.max(0, state.shipDistance - deltaMeters);
-  state.stormMinutes += minutesSpent;
+export function advanceStormTime(s, baseMeters, mins, audio) {
+  if (s.ending) return;
+  const mult = s.radioChoice === 'slow' ? 0.5 : s.radioChoice === 'hold' ? 1.1 : 1;
+  s.shipDistance = Math.max(0, s.shipDistance - Math.round(baseMeters * mult));
+  s.stormMinutes += mins;
+  if (audio) audio.setStormIntensity(getStormIntensity(s));
 
-  if (audio) {
-    audio.setStormIntensity(getStormIntensity(state));
+  if (!s.radioAlert && !s.radioChoice && s.shipDistance <= 680 && s.shipDistance > 0) {
+    s.radioAlert = true;
+    s.actionToast = { text: 'CH. 16 HAIL — ENTER RADIO & CHART ROOM!', timer: 4.2, color: '#ff9666' };
+    if (audio) { audio.playFoghorn(); audio.playRadioCrackle(); }
   }
 
-  if (!state.radioAlert && !state.radioChoice && state.shipDistance <= 650 && state.shipDistance > 0) {
-    state.radioAlert = true;
-    state.actionToast = { text: 'CH. 16 INCOMING — SS MERDEKA HAILING RADIO SHED!', timer: 4.5, color: '#ff9666' };
-    if (audio) {
-      audio.playFoghorn();
-      audio.playRadioCrackle();
-    }
-  }
-
-  if (state.shipDistance <= 0 && !state.beaconLit) {
-    state.ending = computeEndingReport(state, false);
-    state.score = state.ending.totalScore;
-    state.radioModalOpen = false;
-    state.impactProgress = 0.01;
-    state.impactShake = 1.0;
-    state.flashAlpha = 0.78;
-    state.dialogue = {
-      speaker: 'HARBOUR RADIO · CH.16',
+  if (s.shipDistance <= 0 && !s.beaconLit) {
+    s.ending = computeEndingReport(s, false);
+    s.score = s.ending.totalScore;
+    s.radioModalOpen = false;
+    s.impactProgress = 0.01;
+    s.impactShake = 1.0;
+    s.flashAlpha = 0.78;
+    s.dialogue = {
+      speaker: 'CAPTAIN IDRIS · CH.16',
       accent: '#e85d5d',
       memoryTag: 'MAYDAY — REEF IMPACT',
       text: 'Steel tears against Karang Reef! A red distress flare arcs into the squall as smoke pours from SS Merdeka — hit Play Again to run a sharper watch.',
@@ -119,375 +94,276 @@ export function advanceStormTime(state, baseMeters, minutesSpent, audio) {
   }
 }
 
-export function applyRadioDecision(state, choice, audio) {
-  if (state.ending || state.radioChoice) return;
-  state.radioChoice = choice;
-  state.radioModalOpen = false;
-  state.radioAlert = false;
-
-  if (choice === 'slow') {
-    state.score += 240;
-    state.dialogue = {
-      speaker: 'HARBOUR RADIO · CH.16',
-      accent: '#78d59b',
-      memoryTag: 'ORDER: SLOW TO HALF-AHEAD',
-      text: '"Copy Karang Point! Ringing Half-Ahead now — that buys you time on the stairs. Give us a steady Fresnel beam, keeper!"',
-    };
-    state.actionToast = { text: 'SS MERDEKA SLOWED — APPROACH RATE HALVED', timer: 3.8, color: '#7ee0a0' };
-  } else {
-    state.score += 160;
-    state.dialogue = {
-      speaker: 'HARBOUR RADIO · CH.16',
-      accent: '#ffae5c',
-      memoryTag: 'ORDER: HOLD COURSE',
-      text: '"Understood, Karang Point — holding speed on the outer buoy line! Light that lantern fast, we are committed!"',
-    };
-    state.actionToast = { text: 'SS MERDEKA HOLDING FULL COURSE — HIGH TEMPO', timer: 3.8, color: '#ffae5c' };
-  }
-
-  if (audio) {
-    audio.playRadioCrackle();
-    audio.playFoghorn();
-  }
-  advanceStormTime(state, 30, 4, audio);
+export function applyRadioDecision(s, choice, audio) {
+  if (s.ending || s.radioChoice) return;
+  s.radioChoice = choice;
+  s.radioModalOpen = false;
+  s.radioAlert = false;
+  const slow = choice === 'slow';
+  s.score += slow ? 240 : 160;
+  s.dialogue = {
+    speaker: 'CAPTAIN IDRIS · CH.16',
+    accent: slow ? '#7ee0a0' : '#ffb164',
+    memoryTag: 'ORDER LOCKED · 4/5',
+    text: slow
+      ? '"Copy Karang Point! Ringing Half-Ahead on bearing 245° WSW — that buys you time on the lighthouse stairs. Bring us that Fresnel beam!"'
+      : '"Holding course at full headway on 245° WSW! Light the tower fast, keeper — we are committed to the channel!"',
+  };
+  s.actionToast = {
+    text: slow ? 'SS MERDEKA SLOWED — APPROACH RATE HALVED' : 'SS MERDEKA HOLDING FULL COURSE — HIGH TEMPO',
+    timer: 3.8,
+    color: slow ? '#7ee0a0' : '#ffae5c',
+  };
+  if (audio) { audio.playRadioCrackle(); audio.playFoghorn(); }
+  advanceStormTime(s, 25, 4, audio);
 }
 
-export function executeHotspotInteraction(state, hotspotId, selectedItem, audio) {
-  if (state.ending) return;
-
-  // Handle item-use interactions first
-  if (selectedItem) {
-    const handled = handleItemOnHotspot(state, hotspotId, selectedItem, audio);
-    if (handled) return;
-  }
+export function executeHotspotInteraction(s, hotspotId, selectedItem, audio) {
+  if (s.ending) return;
+  if (selectedItem && handleItemOnHotspot(s, hotspotId, selectedItem, audio)) return;
 
   switch (hotspotId) {
-    case 'pak_darma': {
-      state.dialogue = getPakDarmaDialogue(state);
-      if (state.npcMemory.talkedToDarma === 1) {
-        state.score += 90;
-      }
+    case 'pak_darma':
+      s.dialogue = getPakDarmaDialogue(s);
+      if (s.npcMemory.talkedToDarma === 1) s.score += 90;
       if (audio) audio.playClick(true);
-      advanceStormTime(state, state.npcMemory.talkedToDarma === 1 ? 45 : 25, 4, audio);
+      advanceStormTime(s, s.npcMemory.talkedToDarma === 1 ? 35 : 20, 3, audio);
       return;
-    }
 
     case 'logbook': {
-      const firstRead = !state.readLogbook;
-      state.readLogbook = true;
-      state.npcMemory.readLogbookCount += 1;
-      state.dialogue = getHotspotInspectLine('logbook', state);
-      if (firstRead) {
-        state.score += 70;
-        state.actionToast = { text: 'CLUE LOGGED: SPARE WICK IN ROWBOAT BOW', timer: 3.6, color: '#f3cb74' };
-      }
+      const first = !s.readLogbook;
+      s.readLogbook = true;
+      s.npcMemory.readLogbookCount += 1;
+      s.dialogue = getHotspotInspectLine('logbook', s);
+      if (first) { s.score += 70; s.actionToast = { text: 'CLUE LOGGED: SPARE WICK IN ROWBOAT BOW', timer: 3.6, color: '#f3cb74' }; }
       if (audio) audio.playPaper();
-      advanceStormTime(state, firstRead ? 100 : 25, firstRead ? 8 : 3, audio);
+      advanceStormTime(s, first ? 80 : 20, first ? 7 : 3, audio);
       return;
     }
 
     case 'rowboat': {
-      const knowsLocation = state.readLogbook || state.npcMemory.mentionedWickLocation;
-      if (knowsLocation && !state.hasWick && !state.wickInstalled) {
-        state.hasWick = true;
-        state.score += 120;
-        state.dialogue = getHotspotInspectLine('rowboat', state);
-        state.actionToast = { text: 'ACQUIRED: WAX-SEALED SPARE WICK', timer: 3.6, color: '#f3cb74' };
+      const knows = s.readLogbook || s.npcMemory.mentionedWickLocation;
+      if (knows && !s.hasWick && !s.wickInstalled) {
+        s.hasWick = true; s.score += 120;
+        s.dialogue = getHotspotInspectLine('rowboat', s);
+        s.actionToast = { text: 'ACQUIRED: WAX-SEALED SPARE WICK', timer: 3.6, color: '#f3cb74' };
         if (audio) audio.playClick(true);
-        advanceStormTime(state, 100, 9, audio);
+        advanceStormTime(s, 80, 8, audio);
       } else {
-        state.dialogue = getHotspotInspectLine('rowboat', state);
+        s.dialogue = getHotspotInspectLine('rowboat', s);
         if (audio) audio.playClick(false);
-        advanceStormTime(state, 30, 4, audio);
+        advanceStormTime(s, 25, 3, audio);
       }
       return;
     }
 
-    case 'oil_drum': {
-      if (!state.oilFilled && !state.oilPoured) {
-        state.oilFilled = true;
-        state.score += 120;
-        state.dialogue = getHotspotInspectLine('oil_drum', state);
-        state.actionToast = { text: 'OIL CAN FILLED WITH KEROSENE', timer: 3.6, color: '#f5be54' };
+    case 'oil_drum':
+      if (!s.oilFilled && !s.oilPoured) {
+        s.oilFilled = true; s.score += 120;
+        s.dialogue = getHotspotInspectLine('oil_drum', s);
+        s.actionToast = { text: 'OIL CAN FILLED WITH GOLDEN KEROSENE', timer: 3.6, color: '#f5be54' };
         if (audio) audio.playOilPour();
-        advanceStormTime(state, 100, 9, audio);
+        advanceStormTime(s, 80, 8, audio);
       } else {
-        state.dialogue = getHotspotInspectLine('oil_drum', state);
+        s.dialogue = getHotspotInspectLine('oil_drum', s);
         if (audio) audio.playClick(false);
-        advanceStormTime(state, 20, 3, audio);
+        advanceStormTime(s, 20, 2, audio);
       }
       return;
-    }
 
     case 'cat': {
-      const firstPet = !state.npcMemory.pettedKopi;
-      state.dialogue = getHotspotInspectLine('cat', state);
-      if (firstPet) state.score += 40;
+      const first = !s.npcMemory.pettedKopi;
+      s.dialogue = getHotspotInspectLine('cat', s);
+      if (first) s.score += 40;
       if (audio) audio.playCatPurr();
-      advanceStormTime(state, 20, 2, audio);
+      advanceStormTime(s, 15, 2, audio);
       return;
     }
 
-    case 'radio_shed': {
-      if (state.radioAlert && !state.radioChoice) {
-        state.radioModalOpen = true;
-        const liveDist = Math.max(0, Math.round(state.shipDistance));
-        state.dialogue = {
-          speaker: 'HARBOUR RADIO · CH.16',
-          accent: '#ff8a5b',
-          memoryTag: `LIVE HAIL · ${liveDist}M`,
-          text: `"Karang Point Lighthouse, this is SS Merdeka at ${liveDist} metres! Visibility zero in squall — do we cut speed to Half-Ahead or hold our reef line?"`,
-        };
-        if (audio) audio.playRadioCrackle();
-        return;
-      }
-      state.dialogue = getHotspotInspectLine('radio_shed', state);
-      if (audio) audio.playRadioCrackle();
-      advanceStormTime(state, 25, 3, audio);
+    case 'radio_shed':
+      warpPlayer(s, 'radio_shack', 178, 508, 1);
+      s.dialogue = {
+        speaker: 'KEEPER BRAM',
+        accent: '#f6d55c',
+        memoryTag: 'HARBOUR RADIO & CHART ROOM',
+        text: 'Warm mahogany and glowing vacuum tubes. The Reef Tide Chart hangs beside the Ch. 16 radio desk — and SS Merdeka\'s bow light cuts the window outside.',
+      };
+      if (audio) audio.playFootstep('stone');
+      advanceStormTime(s, 25, 3, audio);
+      return;
+
+    case 'shack_door':
+      s.radioModalOpen = false;
+      warpPlayer(s, 'cliff', 706, 500, 1);
+      s.dialogue = { speaker: 'KEEPER BRAM', accent: '#f6d55c', memoryTag: 'CLIFF & DOCK', text: 'Back out into the coastal squall. Pak Darma watches from the porch bench as waves hammer Karang Point.' };
+      if (audio) audio.playFootstep('stone');
+      advanceStormTime(s, 20, 2, audio);
+      return;
+
+    case 'tide_chart': {
+      const first = !s.chartStudied;
+      s.chartStudied = true;
+      s.dialogue = getHotspotInspectLine('tide_chart', s);
+      if (first) { s.score += 80; s.actionToast = { text: 'CHART READ: 245° WSW · TUNE VHF TO 156.8 MHz', timer: 3.8, color: '#f3cb74' }; }
+      if (audio) audio.playPaper();
+      advanceStormTime(s, first ? 30 : 15, first ? 4 : 2, audio);
       return;
     }
 
-    case 'lighthouse_door': {
-      state.scene = 'lantern';
-      state.player.x = 340;
-      state.player.y = 508;
-      state.player.targetX = 340;
-      state.player.targetY = 508;
-      state.player.facing = 1;
-      state.player.walking = false;
-      state.dialogue = {
+    case 'vhf_radio': {
+      if (s.radioChoice) { s.dialogue = getHotspotInspectLine('vhf_radio', s); if (audio) audio.playRadioCrackle(); return; }
+      if (!s.chartStudied) { s.dialogue = getHotspotInspectLine('vhf_radio', s); if (audio) audio.playRadioCrackle(); advanceStormTime(s, 20, 2, audio); return; }
+      s.radioTuned = true;
+      s.radioModalOpen = true;
+      const dist = Math.max(0, Math.round(s.shipDistance));
+      s.dialogue = {
+        speaker: 'CAPTAIN IDRIS · CH.16',
+        accent: '#ff9666',
+        memoryTag: `156.8 MHz LOCKED · ${dist}M`,
+        text: `"Karang Point, your 156.8 MHz carrier just broke the static! We read ${dist} metres off Karang Reef — awaiting your heading order on 245° WSW!"`,
+      };
+      if (audio) { audio.playRadioCrackle(); audio.playFoghorn(); }
+      return;
+    }
+
+    case 'lighthouse_door':
+      warpPlayer(s, 'lantern', 340, 508, 1);
+      s.dialogue = {
         speaker: 'KEEPER BRAM',
         accent: '#f6d55c',
         memoryTag: 'LANTERN ROOM GALLERY',
-        text: 'Wind howls against the curved gallery glass. The cold Fresnel prisms wait in the centre — SS Merdeka\'s bow light cuts the dark outside.',
+        text: 'Salt rain lashes the curved gallery glass. The cold crystal Fresnel prisms tower overhead while SS Merdeka\'s bow lamp nears Karang Reef.',
       };
       if (audio) audio.playFootstep('metal');
-      advanceStormTime(state, 50, 5, audio);
+      advanceStormTime(s, 40, 4, audio);
       return;
-    }
 
-    case 'stairs_down': {
-      state.scene = 'cliff';
-      state.player.x = 970;
-      state.player.y = 502;
-      state.player.targetX = 970;
-      state.player.targetY = 502;
-      state.player.facing = -1;
-      state.player.walking = false;
-      state.dialogue = {
-        speaker: 'KEEPER BRAM',
-        accent: '#f6d55c',
-        memoryTag: 'CLIFF & DOCK',
-        text: 'Back on the rain-slick stones of Karang Point. Pak Darma watches from the radio porch.',
-      };
+    case 'stairs_down':
+      warpPlayer(s, 'cliff', 970, 502, -1);
+      s.dialogue = { speaker: 'KEEPER BRAM', accent: '#f6d55c', memoryTag: 'CLIFF & DOCK', text: 'Back on the rain-slick basalt stones of Karang Point.' };
       if (audio) audio.playFootstep('stone');
-      advanceStormTime(state, 40, 4, audio);
+      advanceStormTime(s, 30, 3, audio);
       return;
-    }
 
     case 'barometer': {
-      const firstCheck = !state.npcMemory.checkedBarometer;
-      state.dialogue = getHotspotInspectLine('barometer', state);
-      if (firstCheck) state.score += 30;
+      const first = !s.npcMemory.checkedBarometer;
+      s.dialogue = getHotspotInspectLine('barometer', s);
+      if (first) s.score += 30;
       if (audio) audio.playClick(false);
-      advanceStormTime(state, 20, 2, audio);
+      advanceStormTime(s, 15, 2, audio);
       return;
     }
 
-    case 'storm_window': {
-      state.dialogue = getHotspotInspectLine('storm_window', state);
+    case 'shack_window':
+    case 'storm_window':
+      s.dialogue = getHotspotInspectLine(hotspotId, s);
       if (audio) audio.playFoghorn();
-      advanceStormTime(state, 20, 2, audio);
+      advanceStormTime(s, 15, 2, audio);
       return;
-    }
 
-    case 'fresnel_lamp': {
-      // Smart click convenience: if carrying spare wick or full oil, still explain clearly or assist
-      state.dialogue = getHotspotInspectLine('fresnel_lamp', state);
+    case 'fresnel_lamp':
+      s.dialogue = getHotspotInspectLine('fresnel_lamp', s);
       if (audio) audio.playClick(false);
-      advanceStormTime(state, 20, 2, audio);
+      advanceStormTime(s, 15, 2, audio);
       return;
-    }
 
-    default:
-      return;
+    default: return;
   }
 }
 
-function handleItemOnHotspot(state, hotspotId, itemId, audio) {
+function handleItemOnHotspot(s, hotspotId, itemId, audio) {
   if (hotspotId === 'oil_drum' && itemId === 'oil_can') {
-    state.selectedItem = null;
-    if (!state.oilFilled && !state.oilPoured) {
-      state.oilFilled = true;
-      state.score += 120;
-      state.dialogue = getHotspotInspectLine('oil_drum', state);
-      state.actionToast = { text: 'OIL CAN FILLED WITH KEROSENE', timer: 3.6, color: '#f5be54' };
+    s.selectedItem = null;
+    if (!s.oilFilled && !s.oilPoured) {
+      s.oilFilled = true; s.score += 120;
+      s.dialogue = getHotspotInspectLine('oil_drum', s);
+      s.actionToast = { text: 'OIL CAN FILLED WITH GOLDEN KEROSENE', timer: 3.6, color: '#f5be54' };
       if (audio) audio.playOilPour();
-      advanceStormTime(state, 100, 9, audio);
+      advanceStormTime(s, 80, 8, audio);
     } else {
-      state.dialogue = {
-        speaker: 'KEEPER BRAM',
-        accent: '#f6d55c',
-        memoryTag: 'OIL CAN FULL',
-        text: 'My brass Oil Can is already topped to the brim. Carry it up to the Fresnel Lamp Core.',
-      };
+      s.dialogue = { speaker: 'KEEPER BRAM', accent: '#f6d55c', memoryTag: 'OIL CAN FULL', text: 'My brass Oil Can is already topped to the brim. Carry it up to the Fresnel Lamp Core.' };
       if (audio) audio.playClick(false);
     }
     return true;
   }
 
   if (hotspotId === 'fresnel_lamp') {
+    s.selectedItem = null;
     if (itemId === 'spare_wick') {
-      state.selectedItem = null;
-      if (state.wickInstalled) {
-        state.dialogue = {
-          speaker: 'KEEPER BRAM',
-          accent: '#f6d55c',
-          memoryTag: 'WICK FITTED',
-          text: 'The dry spare wick is already clamped firmly in the burner collar.',
-        };
-        return true;
-      }
-      state.wickInstalled = true;
-      state.hasWick = false;
-      state.score += 140;
-      state.actionToast = { text: 'SPARE WICK INSTALLED IN FRESNEL BURNER', timer: 3.6, color: '#f5cb6e' };
-      state.dialogue = {
+      if (s.wickInstalled) return true;
+      s.wickInstalled = true; s.hasWick = false; s.score += 140;
+      s.actionToast = { text: 'SPARE WICK INSTALLED IN FRESNEL BURNER', timer: 3.6, color: '#f5cb6e' };
+      s.dialogue = {
         speaker: 'KEEPER BRAM',
         accent: '#f6d55c',
-        memoryTag: 'STEP 1 OF 3 COMPLETE',
-        text: state.oilPoured
-          ? 'Fresh Spare Wick threaded cleanly into the kerosene-soaked cup! Now strike Brass Matches to light the beacon!'
-          : 'I peel out the charred stub and thread the fresh Spare Wick into the brass collar. Next: pour kerosene from my Oil Can.',
+        memoryTag: 'BURNER STEP 1/3',
+        text: s.oilPoured ? 'Fresh Spare Wick threaded cleanly into the kerosene-soaked cup! Strike Brass Matches now to light the beacon!' : 'I peel out the charred stub and thread the waxed Spare Wick into the brass collar. Next: pour kerosene from my Full Oil Can.',
       };
       if (audio) audio.playClick(true);
-      advanceStormTime(state, 80, 6, audio);
+      advanceStormTime(s, 60, 5, audio);
       return true;
     }
 
     if (itemId === 'oil_can') {
-      state.selectedItem = null;
-      if (!state.oilFilled) {
-        state.dialogue = {
-          speaker: 'KEEPER BRAM',
-          accent: '#f6d55c',
-          memoryTag: 'OIL CAN EMPTY',
-          text: 'Only fumes inside the Oil Can. I need to go down to the Cliff & Dock and fill it at the red Oil Drum first.',
-        };
+      if (!s.oilFilled) {
+        s.dialogue = { speaker: 'KEEPER BRAM', accent: '#f6d55c', memoryTag: 'OIL CAN EMPTY', text: 'Only fumes inside the Oil Can. Go down to Cliff & Dock and pump kerosene from the red Oil Drum first.' };
         if (audio) audio.playClick(false);
         return true;
       }
-      if (state.oilPoured) {
-        state.dialogue = {
-          speaker: 'KEEPER BRAM',
-          accent: '#f6d55c',
-          memoryTag: 'RESERVOIR FULL',
-          text: 'The Fresnel oil reservoir is already brimming with kerosene.',
-        };
-        return true;
-      }
-      state.oilPoured = true;
-      state.oilFilled = false;
-      state.score += 140;
-      state.actionToast = { text: 'KEROSENE POURED INTO FRESNEL RESERVOIR', timer: 3.6, color: '#f5be54' };
-      state.dialogue = {
+      if (s.oilPoured) return true;
+      s.oilPoured = true; s.oilFilled = false; s.score += 140;
+      s.actionToast = { text: 'KEROSENE POURED INTO FRESNEL RESERVOIR', timer: 3.6, color: '#f5be54' };
+      s.dialogue = {
         speaker: 'KEEPER BRAM',
         accent: '#f6d55c',
         memoryTag: 'RESERVOIR PRIMED',
-        text: state.wickInstalled
-          ? 'Golden kerosene saturates the fresh wick! Everything is primed — strike the Brass Matches on the Fresnel Lamp!'
-          : 'Golden kerosene fills the brass basin. Now I still need the wax-sealed Spare Wick before a flame will hold.',
+        text: s.wickInstalled ? 'Golden kerosene saturates the fresh wick! Everything is primed — strike your Brass Matches on the Fresnel Lamp!' : 'Golden kerosene fills the brass basin. Now fit the waxed Spare Wick from the rowboat before striking a match.',
       };
       if (audio) audio.playOilPour();
-      advanceStormTime(state, 80, 6, audio);
+      advanceStormTime(s, 60, 5, audio);
       return true;
     }
 
     if (itemId === 'matches') {
-      state.selectedItem = null;
-      if (state.beaconLit) {
-        state.dialogue = {
-          speaker: 'KEEPER BRAM',
-          accent: '#f6d55c',
-          memoryTag: 'BEACON ALREADY LIT',
-          text: 'The Fresnel heart is already blazing gold across the strait.',
-        };
-        return true;
-      }
-
-      if (!state.wickInstalled || !state.oilPoured) {
-        if (state.matchesLeft > 1) {
-          state.matchesLeft -= 1;
-          state.wastedMatches += 1;
-          state.dialogue = {
+      if (s.beaconLit) return true;
+      if (!s.wickInstalled || !s.oilPoured) {
+        if (s.matchesLeft > 1) {
+          s.matchesLeft -= 1; s.wastedMatches += 1;
+          s.dialogue = {
             speaker: 'KEEPER BRAM',
             accent: '#ff9666',
-            memoryTag: `MATCH WASTED (${state.matchesLeft} LEFT)`,
-            text: !state.wickInstalled
-              ? 'The match flares and dies against the charred stub! I need the dry Spare Wick fitted first — Pak Darma will have words about wasting matches.'
-              : 'The flame sputters on dry cotton! I must pour kerosene from the full Oil Can before striking again.',
+            memoryTag: `MATCH WASTED (${s.matchesLeft} LEFT)`,
+            text: !s.wickInstalled ? 'The match sputters out against the charred stub! Fit the dry Spare Wick first — Pak Darma will remember I wasted a match.' : 'Dry cotton refuses to hold a flame! Pour kerosene from your Full Oil Can before striking again.',
           };
           if (audio) audio.playMatchStrike(false);
-          advanceStormTime(state, 60, 5, audio);
+          advanceStormTime(s, 50, 4, audio);
         } else {
-          state.dialogue = {
-            speaker: 'KEEPER BRAM',
-            accent: '#ff9666',
-            memoryTag: 'LAST MATCH PROTECTED',
-            text: 'Only one dry match left in the brass box — I refuse to waste it until both the Spare Wick and kerosene oil are in place.',
-          };
+          s.dialogue = { speaker: 'KEEPER BRAM', accent: '#ff9666', memoryTag: 'LAST MATCH PROTECTED', text: 'Only one brass match left — I will not strike it until both the Spare Wick and kerosene oil are seated in the burner.' };
           if (audio) audio.playClick(false);
         }
         return true;
       }
 
-      // SUCCESS: Light the Fresnel Beacon!
-      state.matchesLeft = Math.max(0, state.matchesLeft - 1);
-      state.beaconLit = true;
-      state.flashAlpha = 0.85;
-      state.radioModalOpen = false;
-      state.radioAlert = false;
-      state.ending = computeEndingReport(state, true);
-      state.score = state.ending.totalScore;
-      state.dialogue = {
-        speaker: 'KEEPER BRAM',
-        accent: '#ffe07d',
-        memoryTag: 'LAST LIGHT IGNITED',
-        text: 'The wick catches with a roar! Prism rings ignite in molten gold — outside the glass, SS Merdeka swings wide of Karang Reef!',
-      };
-      state.actionToast = { text: 'BEACON RELIT — SS MERDEKA CLEARS KARANG REEF!', timer: 5.5, color: '#ffe07d' };
-      if (audio) {
-        audio.playMatchStrike(true);
-        audio.playFoghorn();
-        audio.playVictoryFanfare();
-      }
+      s.matchesLeft = Math.max(0, s.matchesLeft - 1);
+      s.beaconLit = true; s.flashAlpha = 0.85; s.radioModalOpen = false; s.radioAlert = false;
+      s.ending = computeEndingReport(s, true);
+      s.score = s.ending.totalScore;
+      s.dialogue = getPakDarmaEpilogue(s);
+      s.actionToast = { text: 'BEACON RELIT — SS MERDEKA CLEARS KARANG REEF!', timer: 5.5, color: '#ffe07d' };
+      if (audio) { audio.playMatchStrike(true); audio.playFoghorn(); audio.playVictoryFanfare(); }
       return true;
     }
   }
 
-  // Contextual humorous/helpful fallback when combining item with non-matching world object
-  state.selectedItem = null;
-  if (hotspotId === 'pak_darma') {
-    state.dialogue = {
-      speaker: 'PAK DARMA',
-      accent: '#f0b85b',
-      memoryTag: 'MEMORY: ITEM SHOWN',
-      text: itemId === 'spare_wick'
-        ? 'That is the exact waxed wick I hid in the rowboat! Carry it straight up to the Fresnel burner, Bram.'
-        : itemId === 'oil_can'
-          ? (state.oilFilled ? 'Full kerosene — good. Pour it into the Fresnel basin upstairs!' : 'That oil can sounds hollow, Bram. Pump kerosene from the red fuel drum right beside the jetty.')
-          : 'Keep those brass matches dry until the fresh wick and oil are both seated in the Fresnel burner!',
-    };
-    if (audio) audio.playClick(false);
-    return true;
-  }
-
-  state.dialogue = {
-    speaker: 'KEEPER BRAM',
-    accent: '#f6d55c',
-    memoryTag: 'STORY CHECK',
-    text: 'That does not belong there — think like a lighthouse keeper: fuel from the drum, spare wick from the rowboat, ignition at the Fresnel core.',
-  };
+  s.selectedItem = null;
+  s.dialogue = hotspotId === 'pak_darma'
+    ? {
+        speaker: 'PAK DARMA',
+        accent: '#f0b85b',
+        memoryTag: 'REMEMBERS: ITEM SHOWN',
+        text: itemId === 'spare_wick' ? 'That is the waxed wick I hid in the rowboat! Take it upstairs to the Fresnel core.' : itemId === 'oil_can' ? (s.oilFilled ? 'Full kerosene — pour it into the Fresnel basin upstairs!' : 'Hollow tin, Bram! Pump kerosene from the red fuel drum beside the jetty.') : 'Keep those brass matches dry until both the spare wick and oil sit inside the Fresnel burner!',
+      }
+    : { speaker: 'KEEPER BRAM', accent: '#f6d55c', memoryTag: 'STORY CHECK', text: 'That does not belong there — fuel at the red drum, tide bearing inside the Radio Room, and wick + oil + match at the Fresnel core.' };
   if (audio) audio.playClick(false);
   return true;
 }

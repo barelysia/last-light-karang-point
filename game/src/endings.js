@@ -53,6 +53,7 @@ export function computeEndingReport(state, victory) {
   const radioBonus = state.radioChoice === 'slow' ? 240 : state.radioChoice === 'hold' ? 160 : 0;
   const memoryBonus = (state.npcMemory.talkedToDarma > 0 ? 90 : 0)
     + (state.readLogbook ? 70 : 0)
+    + (state.chartStudied ? 80 : 0)
     + (state.npcMemory.pettedKopi ? 40 : 0)
     + (state.npcMemory.checkedBarometer ? 30 : 0);
   const matchPenalty = state.wastedMatches * 60;
